@@ -15,6 +15,14 @@ export interface ComposeInput {
   date: Date;
   inReplyTo?: string;
   references?: string;
+  attachments?: MailAttachment[];
+}
+
+export interface MailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType: string;
+  contentDisposition: 'attachment' | 'inline';
 }
 
 function assertNoLineBreaks(input: ComposeInput): void {
@@ -46,6 +54,7 @@ export async function buildMime(input: ComposeInput, opts: { keepBcc: boolean })
     date: input.date,
     inReplyTo: input.inReplyTo,
     references: input.references,
+    attachments: input.attachments,
   }).compile();
   (node as unknown as { keepBcc: boolean }).keepBcc = opts.keepBcc;
   return new Promise((resolve, reject) => node.build((err, buf) => (err ? reject(err) : resolve(buf))));
@@ -65,4 +74,37 @@ export async function loadReplySource(client: ImapFlow, folderInput: string, uid
   } finally {
     lock.release();
   }
+}
+
+// shortcut: whole message held in memory, 25 MB cap; stream it if bigger forwards are needed.
+const MAX_FORWARD_BYTES = 25 * 1024 * 1024;
+
+export interface ForwardSource {
+  subject: string;
+  raw: Buffer;
+}
+
+export async function loadForwardSource(client: ImapFlow, folderInput: string, uid: number): Promise<ForwardSource> {
+  const folder = await resolveFolder(client, folderInput);
+  const lock = await client.getMailboxLock(folder, { readOnly: true });
+  try {
+    const msg = await client.fetchOne(String(uid), { uid: true, envelope: true, source: true }, { uid: true });
+    if (!msg || !msg.source) throw new MailError('NOT_FOUND', `Message ${uid} was not found in ${folder}.`);
+    if (msg.source.length > MAX_FORWARD_BYTES) {
+      throw new MailError('INVALID_INPUT', `Message ${uid} in ${folder} is larger than 25 MB and cannot be forwarded.`);
+    }
+    return { subject: msg.envelope?.subject ?? '', raw: msg.source };
+  } finally {
+    lock.release();
+  }
+}
+
+/** Forward as attachment (nodemailer defaults message/rfc822 to inline, so the disposition is explicit): the original message travels intact (all its files included) as a .eml part. */
+export function forwardParts(source: ForwardSource): { subject: string; attachment: MailAttachment } {
+  const original = source.subject.replaceAll('\r', ' ').replaceAll('\n', ' ').trim();
+  const lower = original.toLowerCase();
+  const subject = lower.startsWith('fwd:') || lower.startsWith('fw:') ? original : `Fwd: ${original}`.trim();
+  // nodemailer encodes the filename for the MIME header; only path separators need replacing.
+  const filename = `${original.replaceAll('/', '-').replaceAll('\\', '-').slice(0, 80) || 'message'}.eml`;
+  return { subject, attachment: { filename, content: source.raw, contentType: 'message/rfc822', contentDisposition: 'attachment' } };
 }

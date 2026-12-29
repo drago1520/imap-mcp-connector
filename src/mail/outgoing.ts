@@ -3,7 +3,7 @@ import { decryptSecret } from '../crypto.js';
 import { deleteSend, recordSend, sendsSince } from '../db/counters.js';
 import type { Db } from '../db/index.js';
 import type { User } from '../db/users.js';
-import { buildMime, loadReplySource, type ComposeInput } from './compose.js';
+import { buildMime, forwardParts, loadForwardSource, loadReplySource, type ComposeInput } from './compose.js';
 import { MailError, toMailError } from './errors.js';
 import { buildReplyHeaders } from './format.js';
 import { appendToRole } from './ops/actions.js';
@@ -21,6 +21,8 @@ export interface ComposeRequest {
   body: string;
   replyToUid?: number;
   replyToFolder?: string;
+  forwardUid?: number;
+  forwardFolder?: string;
 }
 
 export interface OutgoingDeps {
@@ -40,7 +42,11 @@ async function prepare(deps: OutgoingDeps, user: User, req: ComposeRequest, now:
     req.replyToUid !== undefined
       ? buildReplyHeaders(await deps.pool.withImap(user, (c) => loadReplySource(c, req.replyToFolder ?? 'INBOX', req.replyToUid!)))
       : undefined;
-  const subject = req.subject?.trim() || reply?.subject;
+  const forward =
+    req.forwardUid !== undefined
+      ? forwardParts(await deps.pool.withImap(user, (c) => loadForwardSource(c, req.forwardFolder ?? 'INBOX', req.forwardUid!)))
+      : undefined;
+  const subject = req.subject?.trim() || reply?.subject || forward?.subject;
   if (!subject) throw new MailError('INVALID_INPUT', 'subject is required unless replying to a message.');
   const domain = user.email.slice(user.email.lastIndexOf('@') + 1);
   return {
@@ -54,6 +60,7 @@ async function prepare(deps: OutgoingDeps, user: User, req: ComposeRequest, now:
     date: new Date(now),
     inReplyTo: reply?.inReplyTo,
     references: reply?.references,
+    attachments: forward ? [forward.attachment] : undefined,
   };
 }
 
