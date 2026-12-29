@@ -21,6 +21,11 @@ describe('loadConfig', () => {
     expect(c.allowedEmailDomains).toEqual(['example.com', 'b.org']);
   });
 
+  it('reads DEFAULT_MAIL_SERVER trimmed and lowercased, null when unset', () => {
+    expect(loadConfig(testEnv()).defaultMailServer).toBeNull();
+    expect(loadConfig(testEnv({ DEFAULT_MAIL_SERVER: ' Mail.Example.com ' })).defaultMailServer).toBe('mail.example.com');
+  });
+
   it('requires PUBLIC_URL', () => {
     expect(() => loadConfig(testEnv({ PUBLIC_URL: undefined }))).toThrow(ConfigError);
   });

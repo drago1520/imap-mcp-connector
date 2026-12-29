@@ -6,7 +6,7 @@ import { ConfigError, loadConfig, signInUrl, type Config } from './config.js';
 import { openDb } from './db/index.js';
 import type { User } from './db/users.js';
 import { purgeExpired } from './db/purge.js';
-import { discoverSettings } from './discovery/index.js';
+import { defaultServerSettings, discoverSettings } from './discovery/index.js';
 import { guardMailSettings, guardStoredUser } from './guard.js';
 import { log } from './log.js';
 import { verifyImapLogin } from './mail/imap.js';
@@ -38,7 +38,9 @@ const app = createApp({
   pool,
   provider: new SqliteOAuthProvider(db),
   smtpFactory: defaultSmtpFactory,
-  discover: (email) => discoverSettings(email),
+  // The admin-set default skips discovery and the manual form; the guard still enforces ALLOWED_EMAIL_DOMAINS.
+  discover: (email) =>
+    config.defaultMailServer ? Promise.resolve(defaultServerSettings(config.defaultMailServer)) : discoverSettings(email),
   verifyImap: (target, password) => verifyImapLogin(target, password),
   guard: (email, settings) => guardMailSettings(config, email, settings),
   mailGuard,

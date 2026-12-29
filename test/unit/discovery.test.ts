@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DiscoveryUnavailableError, discoverSettings, type DiscoveryDeps } from '../../src/discovery/index.js';
+import { DiscoveryUnavailableError, defaultServerSettings, discoverSettings, type DiscoveryDeps } from '../../src/discovery/index.js';
 import { fetchIspdb, parseIspdb } from '../../src/discovery/ispdb.js';
 import { resolveSrvSettings } from '../../src/discovery/srv.js';
 
@@ -258,5 +258,19 @@ describe('discoverSettings', () => {
     if (result1) result1.imapHost = 'mutated.example.org';
     const result2 = await discoverSettings('Someone@Gmail.com', none);
     expect(result2?.imapHost).toBe('imap.gmail.com');
+  });
+});
+
+describe('defaultServerSettings', () => {
+  it('uses the host for IMAP over TLS on 993 and SMTP STARTTLS on 587', () => {
+    expect(defaultServerSettings('mail.example.com')).toEqual({
+      imapHost: 'mail.example.com',
+      imapPort: 993,
+      imapSecurity: 'tls',
+      smtpHost: 'mail.example.com',
+      smtpPort: 587,
+      smtpSecurity: 'starttls',
+      autoSavesSent: false,
+    });
   });
 });

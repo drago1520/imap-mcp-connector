@@ -50,3 +50,19 @@ export async function discoverSettings(
   if (failed) throw new DiscoveryUnavailableError();
   return null;
 }
+
+/**
+ * Settings for the administrator's DEFAULT_MAIL_SERVER: IMAP over TLS on 993, SMTP submission with STARTTLS on 587.
+ * shortcut: fixed standard ports, add DEFAULT_IMAP_PORT/DEFAULT_SMTP_PORT when a server uses others.
+ */
+export function defaultServerSettings(host: string): MailServerSettings {
+  return {
+    imapHost: host,
+    imapPort: 993,
+    imapSecurity: 'tls',
+    smtpHost: host,
+    smtpPort: 587,
+    smtpSecurity: 'starttls',
+    autoSavesSent: false,
+  };
+}

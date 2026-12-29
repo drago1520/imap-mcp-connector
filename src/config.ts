@@ -4,6 +4,8 @@ export interface Config {
   sessionSecret: string;
   allowedEmailDomains: string[];
   allowedImapHosts: string[];
+  /** Mail server used for every sign-in instead of auto-discovery, so users only type email and password. */
+  defaultMailServer: string | null;
   allowPrivateHosts: boolean;
   defaultSendLimitPerHour: number;
   dataDir: string;
@@ -69,6 +71,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionSecret: env.SESSION_SECRET,
     allowedEmailDomains,
     allowedImapHosts,
+    defaultMailServer: env.DEFAULT_MAIL_SERVER?.trim().toLowerCase() || null,
     allowPrivateHosts: env.ALLOW_PRIVATE_HOSTS === 'true',
     defaultSendLimitPerHour: positiveInt('DEFAULT_SEND_LIMIT_PER_HOUR', env.DEFAULT_SEND_LIMIT_PER_HOUR, 20),
     dataDir: env.DATA_DIR || '/data',
